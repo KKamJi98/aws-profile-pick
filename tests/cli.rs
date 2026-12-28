@@ -616,11 +616,20 @@ fn end_of_input_cancels_like_an_empty_answer() {
 fn invalid_regex_is_reported_plainly() {
     let h = Home::new(Some(CFG));
     h.write(".zshrc", "");
-    let o = h.run("/bin/zsh", &["--regex", "-f", "("], "1\n");
+    // Invalid regex is rejected before reading interactive input. Do not write
+    // to a child stdin that may already have closed on a fast runner.
+    let o = h
+        .cmd(Some("/bin/zsh"))
+        .args(["--regex", "-f", "("])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
     assert_eq!(o.status.code(), Some(1));
     let e = stderr(&o);
     assert!(e.contains("ERROR: invalid regex '(': "), "{e}");
     assert!(!e.contains("unexpected error"), "{e}");
+    assert!(stdout(&o).is_empty());
+    assert_eq!(fs::read_to_string(h.path.join(".zshrc")).unwrap(), "");
 }
 
 /// Bug 8: str.isdigit() let non-ASCII digits through to int(); `２` picked
